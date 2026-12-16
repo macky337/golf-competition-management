@@ -52,6 +52,7 @@ from player_management import player_management_tab
 from competition_management import competition_management_tab
 from score_entry import score_entry_page as score_entry_tab
 from rankings import rankings_page
+from member_design import render_member_metrics, render_member_shell
 from data_integrity import fetch_all_rows, validate_backup
 
 
@@ -353,118 +354,14 @@ def _logout_user() -> None:
 
 
 def render_dashboard_shell() -> None:
-    """ログイン後ホーム共通の視覚デザイン"""
+    """会員ホームの案内を表示する。"""
     st.markdown(
         """
-        <style>
-          :root {
-            --club-ink: #16332b;
-            --club-muted: #6f817a;
-            --club-green: #0e6b4f;
-            --club-green-deep: #073d31;
-            --club-mint: #e9f5ef;
-            --club-line: #dce9e2;
-            --club-cream: #fbfaf4;
-            --club-gold: #d3aa4a;
-          }
-          .stApp { background: linear-gradient(180deg, #f7faf8 0, #ffffff 430px); }
-          .block-container { width: 100%; max-width: 1180px; box-sizing: border-box; padding-top: 1.5rem; padding-bottom: 4rem; }
-          .dashboard-hero,
-          .dashboard-notice,
-          .dashboard-chart,
-          .dashboard-status-card,
-          .dashboard-spotlight,
-          .dashboard-podium,
-          .dashboard-competition {
-            box-sizing: border-box;
-            min-width: 0;
-            max-width: 100%;
-          }
-          .dashboard-hero > *, .dashboard-notice > * { min-width: 0; max-width: 100%; }
-          .dashboard-hero h1, .dashboard-hero p, .dashboard-notice h3, .dashboard-notice p { overflow-wrap: anywhere; }
-          div[data-testid="stHorizontalBlock"] { min-width: 0; max-width: 100%; }
-          div[data-testid="stButton"], div[data-testid="stButton"] > button { min-width: 0; max-width: 100%; box-sizing: border-box; }
-          .dashboard-hero {
-            position: relative; overflow: hidden;
-            padding: 2.4rem 2.5rem 2.25rem;
-            margin: .25rem 0 1.25rem;
-            border: 1px solid rgba(255,255,255,.15);
-            border-radius: 28px;
-            color: white;
-            background:
-              radial-gradient(circle at 90% 15%, rgba(255,255,255,.16) 0 90px, transparent 91px),
-              radial-gradient(circle at 85% 80%, rgba(211,170,74,.18) 0 150px, transparent 151px),
-              linear-gradient(125deg, #052f27 0%, #0c674c 58%, #17845f 100%);
-            box-shadow: 0 22px 55px rgba(7, 61, 49, .20);
-          }
-          .dashboard-hero::after { content: "88"; position: absolute; right: 2rem; bottom: -2.5rem; color: rgba(255,255,255,.07); font-size: 9rem; line-height: 1; font-weight: 900; }
-          .dashboard-eyebrow { display: flex; align-items: center; gap: .48rem; color: #bcead7; font-size: .76rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-          .dashboard-brand-mark { width: 28px; height: 28px; border-radius: 9px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
-          .dashboard-hero h1 { margin: .45rem 0 0; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; color: white; letter-spacing: -.035em; }
-          .dashboard-hero p { max-width: 650px; margin: .8rem 0 0; color: #d9f3e8; font-size: 1rem; line-height: 1.75; }
-          .dashboard-hero-badge { display: inline-flex; align-items: center; gap: .38rem; margin-top: 1.2rem; padding: .42rem .75rem; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: rgba(255,255,255,.10); color: #fff7dc; font-size: .78rem; font-weight: 700; }
-          .dashboard-hero-badge img { width: 17px; height: 17px; border-radius: 5px; }
-          .dashboard-section-label { margin: 1.8rem 0 .75rem; color: var(--club-ink); font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
-          .dashboard-section-label small { display: block; margin-top: .2rem; color: var(--club-muted); font-size: .78rem; font-weight: 500; letter-spacing: 0; }
-          .dashboard-status-card {
-            min-height: 98px; padding: .85rem .95rem;
-            border: 1px solid var(--club-line); border-radius: 18px;
-            background: rgba(255,255,255,.88); color: var(--club-ink);
-            box-shadow: 0 8px 24px rgba(23, 72, 57, .055);
-          }
-          .dashboard-status-card .metric-icon { display: block; margin-bottom: .38rem; font-size: 1.05rem; }
-          .dashboard-status-card strong { display: block; margin-top: .08rem; color: var(--club-green-deep); font-size: 1.28rem; letter-spacing: -.02em; }
-          .dashboard-status-card span { color: var(--club-muted); font-size: .78rem; }
-          .dashboard-notice { padding: 1.45rem 1.55rem; border: 1px solid #e9e3d1; border-radius: 22px; background: linear-gradient(135deg, #fffdf7, #fbf7e9); box-shadow: 0 10px 28px rgba(90,70,24,.06); }
-          .dashboard-notice h3 { margin: 0; color: #43391e; font-size: 1.3rem; }
-          .dashboard-notice p { margin: .65rem 0 0; color: #665f4d; line-height: 1.7; }
-          .dashboard-footer { margin: 2.5rem 0 .5rem; padding-top: 1rem; border-top: 1px solid var(--club-line); text-align: center; color: #84968f; font-size: .78rem; }
-          .dashboard-chart { padding: .75rem .9rem; border: 1px solid var(--club-line); border-radius: 16px; background: #fff; }
-          .dashboard-chart-row { display: grid; grid-template-columns: minmax(105px, 24%) 1fr 42px; gap: .65rem; align-items: center; margin: .52rem 0; }
-          .dashboard-chart-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #235447; font-weight: 650; font-size: .9rem; }
-          .dashboard-chart-track { height: 10px; overflow: hidden; border-radius: 999px; background: #e5f0eb; }
-          .dashboard-chart-fill { height: 100%; min-width: 7px; border-radius: inherit; background: linear-gradient(90deg, var(--club-green), #36a77e); }
-          .dashboard-chart-value { text-align: right; color: var(--club-green-deep); font-size: .84rem; font-weight: 800; }
-          .dashboard-spotlight { min-height: 132px; padding: 1rem 1.1rem; border: 1px solid var(--club-line); border-radius: 18px; background: #fff; box-shadow: 0 8px 22px rgba(20,65,51,.06); }
-          .dashboard-spotlight.gold { border-color: #eadcae; background: linear-gradient(135deg, #fffdf7, #fbf3d7); }
-          .dashboard-spotlight .eyebrow { color: var(--club-muted); font-size: .75rem; font-weight: 800; letter-spacing: .09em; }
-          .dashboard-spotlight strong { display: block; margin: .38rem 0 .18rem; color: var(--club-green-deep); font-size: 1.3rem; letter-spacing: -.02em; }
-          .dashboard-spotlight.gold strong { color: #735a18; }
-          .dashboard-spotlight p { margin: 0; color: #687b73; font-size: .8rem; line-height: 1.5; }
-          .dashboard-podium { min-height: 96px; padding: .75rem; border: 1px solid var(--club-line); border-radius: 14px; background: #fff; text-align: center; }
-          .dashboard-podium .medal { font-size: 1.35rem; }
-          .dashboard-podium strong { display: block; margin: .28rem 0 .1rem; color: var(--club-ink); font-size: 1rem; }
-          .dashboard-podium span { color: var(--club-muted); font-size: .8rem; }
-          .dashboard-competition { min-height: 105px; padding: .8rem; border-left: 4px solid var(--club-green); border-radius: 0 14px 14px 0; background: #f7fbf9; }
-          .dashboard-competition strong { display: block; margin: .3rem 0; color: var(--club-ink); font-size: .95rem; }
-          .dashboard-competition span { color: var(--club-muted); font-size: .78rem; }
-          div[data-testid="stButton"] > button { min-height: 3.15rem; border: 1px solid var(--club-line); border-radius: 14px; background: rgba(255,255,255,.92); color: var(--club-ink); font-weight: 700; box-shadow: 0 5px 16px rgba(20,65,51,.045); transition: all .16s ease; }
-          div[data-testid="stButton"] > button:hover { border-color: #82b5a2; color: var(--club-green); transform: translateY(-1px); box-shadow: 0 9px 22px rgba(20,65,51,.10); }
-          div[data-testid="stExpander"] { border-color: var(--club-line); border-radius: 14px; background: rgba(255,255,255,.72); }
-          @media (max-width: 640px) {
-            .block-container { width: 100%; max-width: 100%; padding: max(3.8rem, calc(env(safe-area-inset-top) + 1rem)) 1rem max(3rem, calc(env(safe-area-inset-bottom) + 1.5rem)); }
-            .dashboard-hero { padding: 1.35rem 1.25rem 1.2rem; margin: 0 0 1rem; border-radius: 22px; }
-            .dashboard-hero::after { right: .35rem; bottom: -1.75rem; font-size: 6rem; }
-            .dashboard-eyebrow { gap: .4rem; font-size: .66rem; letter-spacing: .12em; }
-            .dashboard-brand-mark { width: 24px; height: 24px; border-radius: 8px; }
-            .dashboard-hero h1 { margin-top: .35rem; font-size: clamp(2rem, 10vw, 2.45rem); line-height: 1.12; }
-            .dashboard-hero p { margin-top: .65rem; font-size: .9rem; line-height: 1.6; }
-            .dashboard-hero-badge { margin-top: .85rem; padding: .34rem .62rem; font-size: .72rem; }
-            .dashboard-section-label { margin: 1.35rem 0 .5rem; font-size: 1.12rem; }
-            .dashboard-section-label small { margin-top: .12rem; font-size: .74rem; }
-            div[data-testid="stButton"] > button { min-height: 2.8rem; border-radius: 12px; font-size: .91rem; }
-            .dashboard-status-card { min-height: 102px; margin-bottom: .45rem; }
-            .dashboard-spotlight { min-height: 0; margin-bottom: .55rem; }
-            .dashboard-chart-row { grid-template-columns: 88px 1fr 36px; gap: .45rem; }
-          }
-        </style>
         <div class="dashboard-hero">
-          <div class="dashboard-eyebrow"><img class="dashboard-brand-mark" src="__BRAND_MARK_DATA_URI__" alt="">Happakai Golf Society</div>
           <h1>いい仲間と、<br>いいゴルフを。</h1>
           <p>88会の開催案内から個人成績、歴代の競技結果まで。いつもの情報を、ひとつの場所で。</p>
-          <div class="dashboard-hero-badge"><img src="__BRAND_MARK_DATA_URI__" alt="">88会 メンバーズポータル</div>
         </div>
-        """.replace("__BRAND_MARK_DATA_URI__", BRAND_MARK_DATA_URI),
+        """,
         unsafe_allow_html=True,
     )
 
@@ -536,13 +433,7 @@ def render_dashboard_status(
         ("⛳", "開催コンペ", f"第{competition_round}回" if competition_round else "データなし"),
         ("📅", "最新記録", latest_date),
     ]
-    columns = st.columns(4)
-    for column, (icon, label, value) in zip(columns, cards):
-        with column:
-            st.markdown(
-                f'<div class="dashboard-status-card"><span class="metric-icon">{icon}</span><span>{html.escape(label)}</span><strong>{html.escape(value)}</strong></div>',
-                unsafe_allow_html=True,
-            )
+    render_member_metrics(cards)
 
 # ページ最上部に追加（st.titleの前）
 st.markdown("""
@@ -1247,10 +1138,11 @@ def _legacy_personal_stats_page():
 
 def personal_stats_page():
     """個人の記録を、通常コンペの有効スコアだけで見やすく表示する。"""
-    navigation_columns = st.columns(2)
-    with navigation_columns[0]:
-        if st.button("← メイン画面へ", key="back_to_main_from_stats_modern", width="stretch"):
-            _navigate("main")
+    with st.container(key="stats_navigation"):
+        navigation_columns = st.columns(2)
+        with navigation_columns[0]:
+            if st.button("← メイン画面へ", key="back_to_main_from_stats_modern"):
+                _navigate("main")
 
     scores_df = fetch_scores()
     if scores_df.empty:
@@ -1265,17 +1157,18 @@ def personal_stats_page():
 
     selected_player = st.session_state.get("selected_player_for_stats")
     if selected_player not in players_list:
-        st.title("個人成績")
-        st.write("会員ごとのスコア推移や自己ベスト、過去の成績を確認できます。表示したい会員を選んでください。")
-        with st.form("personal_stats_selection"):
-            player = st.selectbox(
-                "成績を表示する会員",
-                players_list,
-                index=None,
-                placeholder="会員を選択してください",
-                key="selected_player_for_stats_selector",
-            )
-            submitted = st.form_submit_button("成績を表示", type="primary", width="stretch")
+        with st.container(key="stats_selection"):
+            st.title("個人成績")
+            st.write("会員ごとのスコア推移や自己ベスト、過去の成績を確認できます。表示したい会員を選んでください。")
+            with st.form("personal_stats_selection", border=False):
+                player = st.selectbox(
+                    "成績を表示する会員",
+                    players_list,
+                    index=None,
+                    placeholder="会員を選択してください",
+                    key="selected_player_for_stats_selector",
+                )
+                submitted = st.form_submit_button("成績を表示", type="primary", width="stretch")
         if submitted:
             if player is None:
                 st.warning("成績を表示する会員を選択してください。")
@@ -1285,7 +1178,7 @@ def personal_stats_page():
         return
 
     with navigation_columns[1]:
-        if st.button("会員を選び直す", key="choose_stats_player", width="stretch"):
+        if st.button("会員を選び直す", key="choose_stats_player"):
             _navigate("stats")
 
     all_player_data = scores_df[scores_df["プレイヤー名"] == selected_player].copy()
@@ -1314,7 +1207,7 @@ def personal_stats_page():
 
     st.markdown(
         f'<div class="dashboard-hero"><div class="dashboard-eyebrow">PLAYER NOTE</div>'
-        f'<h1>{html.escape(selected_player)} さんのゴルフノート</h1>'
+        f'<h1>{html.escape(selected_player)} さんの<span class="club-title-phrase">ゴルフノート</span></h1>'
         f'<p>通常コンペの詳細スコア {len(player_data)} 回分をもとにした個人成績です。</p></div>',
         unsafe_allow_html=True,
     )
@@ -1346,10 +1239,7 @@ def personal_stats_page():
         ("📈", "平均ネット", f"{avg_net:.1f}"),
         ("⛳", "平均グロス", f"{avg_gross:.1f}"),
     ]
-    metric_columns = st.columns(4)
-    for column, (icon, label, value) in zip(metric_columns, metrics):
-        with column:
-            st.markdown(f'<div class="dashboard-status-card"><span class="metric-icon">{icon}</span><span>{label}</span><strong>{value}</strong></div>', unsafe_allow_html=True)
+    render_member_metrics(metrics)
 
     overview_tab, trend_tab, history_tab = st.tabs(["概要", "スコア推移", "成績履歴"])
     with overview_tab:
@@ -1637,10 +1527,7 @@ def competition_results_page():
         ("⛳", "平均グロス", f"{average_gross:.1f}" if pd.notna(average_gross) else "－"),
         ("📝", "詳細スコア", f"{valid_participants}名"),
     ]
-    summary_columns = st.columns(4)
-    for column, (icon, label, value) in zip(summary_columns, summary_cards):
-        with column:
-            st.markdown(f'<div class="dashboard-status-card"><span class="metric-icon">{icon}</span><span>{label}</span><strong>{value}</strong></div>', unsafe_allow_html=True)
+    render_member_metrics(summary_cards)
 
     st.markdown('<div class="dashboard-section-label">表彰台<small>順位が登録されている上位3名</small></div>', unsafe_allow_html=True)
     podium_rows = competition_rows[competition_rows["_ranking"].notna()].head(3)
@@ -1725,7 +1612,7 @@ def render_html_table(df: pd.DataFrame, max_rows: int = 200) -> None:
     view_df = df.head(max_rows).reset_index(drop=True)
 
     headers = "".join(
-        f"<th style='padding:8px;border:1px solid #ddd;background:#f6f8fa;text-align:left;'>{html.escape(str(col))}</th>"
+        f"<th scope='col'>{html.escape(str(col))}</th>"
         for col in view_df.columns
     )
 
@@ -1734,12 +1621,12 @@ def render_html_table(df: pd.DataFrame, max_rows: int = 200) -> None:
         cells = []
         for value in row.tolist():
             text = "" if pd.isna(value) else str(value)
-            cells.append(f"<td style='padding:8px;border:1px solid #ddd;'>{html.escape(text)}</td>")
+            cells.append(f"<td>{html.escape(text)}</td>")
         body_rows.append(f"<tr>{''.join(cells)}</tr>")
 
     table_html = f"""
-    <div style='overflow-x:auto;'>
-      <table style='border-collapse:collapse;width:100%;font-size:14px;'>
+    <div class='club-table-scroll' tabindex='0' role='region' aria-label='成績表（横にスクロールできます）' style='overflow-x:auto;'>
+      <table class='club-table' style='border-collapse:collapse;width:100%;font-size:14px;'>
         <thead><tr>{headers}</tr></thead>
         <tbody>{''.join(body_rows)}</tbody>
       </table>
@@ -3170,6 +3057,9 @@ if st.query_params.get("view") == "admin":
 
 # ページ表示（ルーティング）
 page = st.session_state.get("page", "login")
+
+if page in {"main", "stats", "results", "rankings"} and st.session_state.get("logged_in", False):
+    render_member_shell(BRAND_MARK_DATA_URI)
 
 if page == "login":
     login_page()

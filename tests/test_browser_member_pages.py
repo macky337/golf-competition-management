@@ -15,21 +15,39 @@ def _assert_no_streamlit_exception(page) -> None:
     assert page.locator("text=Traceback").count() == 0
 
 
+def _assert_member_design(page, width) -> None:
+    expect(page.locator(".club-brand")).to_be_visible()
+    expect(page.locator(".stApp")).to_have_css("background-color", "rgb(246, 245, 239)")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    for selector in (".club-brand", ".st-key-stats_selection", ".dashboard-hero", ".club-table-scroll"):
+        for element in page.locator(selector).all():
+            if not element.is_visible():
+                continue
+            box = element.bounding_box()
+            assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= width + 1
+    clipping = page.locator('button').evaluate_all(
+        "buttons => buttons.filter(b => b.getClientRects().length && b.scrollWidth > b.clientWidth + 1).map(b => b.innerText)"
+    )
+    assert not clipping, clipping
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
 @pytest.mark.parametrize(
     ("name", "viewport"),
     [
         ("desktop", {"width": 1280, "height": 900}),
         ("mobile", {"width": 390, "height": 844}),
+        ("small-mobile", {"width": 375, "height": 844}),
     ],
 )
-def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport):
+def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, engine):
     """Log in, visit every member page, and log out without external traffic."""
     external_requests: list[str] = []
     page_errors: list[str] = []
     console_errors: list[str] = []
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = getattr(playwright, engine).launch()
         context = browser.new_context(viewport=viewport)
         page = context.new_page()
 
@@ -53,14 +71,17 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport):
 
         expect(page.get_by_role("button", name="個人成績を見る", exact=True)).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-dashboard.png"), full_page=True)
+        _assert_member_design(page, viewport["width"])
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-dashboard.png"), full_page=True)
 
         page.get_by_role("button", name="個人成績を見る", exact=True).click()
         expect(page.get_by_role("heading", name="個人成績", exact=True)).to_be_visible(timeout=20_000)
         player_selector = page.get_by_role("combobox", name="成績を表示する会員", exact=True)
         expect(player_selector).to_have_value("")
         expect(page.get_by_text("テスト 太郎 さんのゴルフノート", exact=True)).to_have_count(0)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-stats-selection.png"), full_page=True)
+        _assert_member_design(page, viewport["width"])
+        expect(page.get_by_role("button", name="成績を表示", exact=True)).to_have_css("background-color", "rgb(14, 107, 79)")
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-selection.png"), full_page=True)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.get_by_role("button", name="成績を表示", exact=True).click()
         expect(page.get_by_text("成績を表示する会員を選択してください。", exact=True)).to_be_visible()
@@ -71,7 +92,24 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport):
         page.get_by_role("button", name="成績を表示", exact=True).click()
         expect(page.get_by_text("テスト 太郎 さんのゴルフノート", exact=True)).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-stats.png"), full_page=True)
+        _assert_member_design(page, viewport["width"])
+        cards = page.locator(".club-metrics .dashboard-status-card")
+        expect(cards).to_have_count(4)
+        boxes = [card.bounding_box() for card in cards.all()]
+        assert boxes[0]["x"] < boxes[1]["x"]
+        if viewport["width"] < 640:
+            assert boxes[0]["y"] + boxes[0]["height"] + 8 <= boxes[2]["y"]
+        else:
+            assert abs(boxes[0]["y"] - boxes[3]["y"]) < 2
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats.png"), full_page=True)
+        page.locator(".club-metrics").scroll_into_view_if_needed()
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-summary.png"), full_page=True)
+        page.get_by_role("tab", name="スコア推移", exact=True).click()
+        _assert_member_design(page, viewport["width"])
+        page.get_by_role("tab", name="成績履歴", exact=True).click()
+        expect(page.locator(".club-table")).to_be_visible()
+        _assert_member_design(page, viewport["width"])
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-history.png"), full_page=True)
         page.get_by_role("button", name="会員を選び直す", exact=True).click()
         expect(page.get_by_role("heading", name="個人成績", exact=True)).to_be_visible()
         expect(player_selector).to_have_value("")
@@ -93,9 +131,10 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport):
         page.get_by_role("button", name="競技結果を見る", exact=True).click()
         expect(page.locator(".dashboard-section-label", has_text="完全順位表")).to_be_visible(timeout=20_000)
         expect(page.get_by_role("heading", name="第55回 競技結果", exact=True)).to_be_visible(timeout=20_000)
-        expect(page.locator("p", has_text="モックレイクGC")).to_be_visible(timeout=20_000)
+        expect(page.locator(".dashboard-hero p", has_text="モックレイクGC")).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-results.png"), full_page=True)
+        _assert_member_design(page, viewport["width"])
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-results.png"), full_page=True)
         page.get_by_role("button", name="← メイン画面へ", exact=True).click()
         expect(page.get_by_role("button", name="個人成績を見る", exact=True)).to_be_visible(timeout=20_000)
 
@@ -108,14 +147,15 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport):
             page.get_by_text("各コンペの最少グロスを出した回数です。同スコアは全員を数えます。", exact=True)
         ).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-rankings.png"), full_page=True)
+        _assert_member_design(page, viewport["width"])
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings.png"), full_page=True)
         page.get_by_role("button", name="← メイン画面へ", exact=True).click()
         expect(page.get_by_role("button", name="個人成績を見る", exact=True)).to_be_visible(timeout=20_000)
 
         page.get_by_role("button", name="↗ ログアウト", exact=True).click()
         expect(page.get_by_text("会員ログイン", exact=True)).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
-        page.screenshot(path=str(ARTIFACT_DIR / f"member-{name}-logout.png"), full_page=True)
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-logout.png"), full_page=True)
 
         context.close()
         browser.close()

@@ -131,7 +131,7 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         page.get_by_role("button", name="競技結果を見る", exact=True).click()
         expect(page.locator(".dashboard-section-label", has_text="完全順位表")).to_be_visible(timeout=20_000)
         expect(page.get_by_role("heading", name="第55回 競技結果", exact=True)).to_be_visible(timeout=20_000)
-        expect(page.locator("p", has_text="モックレイクGC")).to_be_visible(timeout=20_000)
+        expect(page.locator(".dashboard-hero p", has_text="モックレイクGC")).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
         _assert_member_design(page, viewport["width"])
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-results.png"), full_page=True)

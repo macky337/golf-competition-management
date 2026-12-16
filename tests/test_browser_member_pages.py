@@ -105,7 +105,10 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         page.locator(".club-metrics").scroll_into_view_if_needed()
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-summary.png"), full_page=True)
         page.get_by_role("tab", name="スコア推移", exact=True).click()
+        expect(page.locator(".st-key-stats_score_chart")).to_be_visible()
+        expect(page.locator(".st-key-stats_handicap_chart")).to_have_css("background-color", "rgb(255, 255, 255)")
         _assert_member_design(page, viewport["width"])
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-trends.png"), full_page=True)
         page.get_by_role("tab", name="成績履歴", exact=True).click()
         expect(page.locator(".club-table")).to_be_visible()
         _assert_member_design(page, viewport["width"])
@@ -139,6 +142,7 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         expect(page.get_by_role("button", name="個人成績を見る", exact=True)).to_be_visible(timeout=20_000)
 
         page.get_by_role("button", name="ランキング", exact=True).click()
+        expect(page.get_by_role("heading", name="88会ランキング", exact=True)).to_be_visible()
         expect(page.get_by_text("実力系ランキング", exact=True)).to_be_visible(timeout=20_000)
         expect(page.get_by_role("heading", name="ベスグロ回数", exact=True)).to_be_visible(timeout=20_000)
         expect(page.get_by_text("優勝記録がありません。", exact=True)).not_to_be_visible()
@@ -148,7 +152,28 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         ).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
         _assert_member_design(page, viewport["width"])
+        expect(page.locator(".st-key-ranking_filters")).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(page.locator('[class*="st-key-ranking_card_"]').first).to_have_css("background-color", "rgb(255, 255, 255)")
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings.png"), full_page=True)
+        page.locator('[class*="st-key-ranking_card_"]').first.scroll_into_view_if_needed()
+        expect(page.get_by_test_id("stDataFrame").first.locator("canvas").first).to_be_visible(timeout=20_000)
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings-cards.png"), full_page=True)
+        period = page.locator(".st-key-ranking_filters").get_by_role("combobox")
+        period.click()
+        page.get_by_role("option", name="2026", exact=True).click()
+        expect(page.get_by_text("対象期間：2026。フィルターを変更すると、すべてのランキング・賞・コース別成績へ反映されます。", exact=True)).to_be_visible()
+        for tab_name, heading in (
+            ("安定感", "トップ3率"),
+            ("記録・賞", "ベストグロス"),
+            ("コース", "コース別成績"),
+            ("年度別", "年間優勝回数"),
+        ):
+            page.get_by_role("tab", name=tab_name, exact=True).click()
+            expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            _assert_no_streamlit_exception(page)
+            _assert_member_design(page, viewport["width"])
+        page.get_by_role("heading", name="年間優勝回数", exact=True).scroll_into_view_if_needed()
+        page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings-yearly.png"), full_page=True)
         page.get_by_role("button", name="← メイン画面へ", exact=True).click()
         expect(page.get_by_role("button", name="個人成績を見る", exact=True)).to_be_visible(timeout=20_000)
 

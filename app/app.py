@@ -52,7 +52,7 @@ from player_management import player_management_tab
 from competition_management import competition_management_tab
 from score_entry import score_entry_page as score_entry_tab
 from rankings import rankings_page
-from member_design import render_member_metrics, render_member_shell
+from member_design import render_member_metrics, render_member_shell, render_member_title, style_member_chart
 from data_integrity import fetch_all_rows, validate_backup
 
 
@@ -1157,9 +1157,12 @@ def personal_stats_page():
 
     selected_player = st.session_state.get("selected_player_for_stats")
     if selected_player not in players_list:
+        render_member_title(
+            "個人成績",
+            "会員ごとのスコア推移や自己ベスト、過去の成績を確認できます。",
+        )
         with st.container(key="stats_selection"):
-            st.title("個人成績")
-            st.write("会員ごとのスコア推移や自己ベスト、過去の成績を確認できます。表示したい会員を選んでください。")
+            st.subheader("表示する会員を選択")
             with st.form("personal_stats_selection", border=False):
                 player = st.selectbox(
                     "成績を表示する会員",
@@ -1206,7 +1209,7 @@ def personal_stats_page():
     best_gross_row = player_data.loc[player_data["_gross"].idxmin()]
 
     st.markdown(
-        f'<div class="dashboard-hero"><div class="dashboard-eyebrow">PLAYER NOTE</div>'
+        f'<div class="dashboard-hero">'
         f'<h1>{html.escape(selected_player)} さんの<span class="club-title-phrase">ゴルフノート</span></h1>'
         f'<p>通常コンペの詳細スコア {len(player_data)} 回分をもとにした個人成績です。</p></div>',
         unsafe_allow_html=True,
@@ -1266,21 +1269,27 @@ def personal_stats_page():
         ax.set_xticks(list(x_values))
         ax.set_xticklabels(labels, rotation=45, ha="right")
         ax.set_ylabel("スコア")
-        ax.grid(axis="y", alpha=.22)
-        ax.legend()
+        style_member_chart(ax)
+        ax.legend(frameon=False, labelcolor="#16332b")
         fig.tight_layout()
-        st.pyplot(fig, width="stretch")
+        with st.container(key="stats_score_chart"):
+            st.subheader("グロス・ネットの推移")
+            st.pyplot(fig, width="stretch")
+        plt.close(fig)
 
         handicap = pd.to_numeric(player_data["ハンディキャップ"], errors="coerce")
         if handicap.notna().any():
             fig_hc, ax_hc = plt.subplots(figsize=(12, 4))
-            ax_hc.plot(x_values, handicap, marker="o", linewidth=2, color="#477fbb")
+            ax_hc.plot(x_values, handicap, marker="o", linewidth=2, color="#0e6b4f")
             ax_hc.set_xticks(list(x_values))
             ax_hc.set_xticklabels(labels, rotation=45, ha="right")
             ax_hc.set_ylabel("ハンディキャップ")
-            ax_hc.grid(axis="y", alpha=.22)
+            style_member_chart(ax_hc)
             fig_hc.tight_layout()
-            st.pyplot(fig_hc, width="stretch")
+            with st.container(key="stats_handicap_chart"):
+                st.subheader("ハンディキャップの推移")
+                st.pyplot(fig_hc, width="stretch")
+            plt.close(fig_hc)
 
     with history_tab:
         history = player_data.sort_values("_date", ascending=False).head(10).copy()

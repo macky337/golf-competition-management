@@ -7,6 +7,8 @@ from typing import Callable
 import pandas as pd
 import streamlit as st
 
+from member_design import render_member_title
+
 
 EXCLUDED_COMPETITION_IDS = {41}
 MIN_SAMPLES_FOR_AVERAGE = 3
@@ -373,27 +375,35 @@ def _show_table(df: pd.DataFrame, empty_message: str, decimals: dict[str, int] |
     st.dataframe(display, width="stretch")
 
 
+def _show_ranking(
+    title: str,
+    df: pd.DataFrame,
+    empty_message: str,
+    caption: str = "",
+    decimals: dict[str, int] | None = None,
+) -> None:
+    """見出し・表・集計条件を共通のカードにまとめる。"""
+    with st.container(key=f"ranking_card_{title}"):
+        st.subheader(title)
+        _show_table(df, empty_message, decimals)
+        if caption:
+            st.caption(caption)
+
+
 def rankings_page(scores_df: pd.DataFrame) -> None:
     """会員向けの自動更新ランキングページを表示する。"""
-    st.markdown(
-        """
-        <style>
-          .ranking-page-title { margin: .25rem 0 .55rem; color: #16332b; font-size: clamp(1.75rem, 7.2vw, 2.5rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.15; white-space: nowrap; }
-          .ranking-page-title .ranking-medal { margin-right: .22rem; }
-          @media (max-width: 640px) {
-            .ranking-page-title { font-size: 1.85rem; }
-            .stTabs [data-baseweb="tab-list"] { gap: .1rem; overflow-x: auto; scrollbar-width: none; }
-            .stTabs [data-baseweb="tab"] { padding-left: .55rem; padding-right: .55rem; white-space: nowrap; }
-          }
-        </style>
-        <div class="ranking-page-title"><span class="ranking-medal">🏅</span>88会ランキング</div>
-        """,
-        unsafe_allow_html=True,
+    if st.button("← メイン画面へ", key="back_to_main_from_rankings"):
+        st.session_state.page = "main"
+        st.rerun()
+
+    render_member_title(
+        "88会ランキング",
+        "優勝やベストスコア、参加の記録を期間別に確認できます。",
     )
-    st.caption("スコアを保存すると、次回の表示時に自動で集計へ反映されます。通常コンペ（第1〜99回・第41回を除く）を対象にしています。")
-    st.info("集計に使うのは登録済みのスコア・順位だけです。未登録のスコアや順位は、各ランキングの分母・連続記録へ含めません。")
 
     with st.expander("ランキング・賞の集計条件を見る"):
+        st.caption("スコアを保存すると、次回の表示時に自動で集計へ反映されます。通常コンペ（第1〜99回・第41回を除く）を対象にしています。")
+        st.caption("集計に使うのは登録済みのスコア・順位だけです。未登録のスコアや順位は、各ランキングの分母・連続記録へ含めません。")
         st.markdown(
             """
             - **優勝・入賞・平均順位・トップ3率**：登録済みの順位を使用します。トップ3率の分母は、順位が登録された参加回数です。
@@ -416,115 +426,196 @@ def rankings_page(scores_df: pd.DataFrame) -> None:
         st.warning("ランキングを集計できるスコアデータがありません。")
     else:
         available_years = sorted(scores["_date"].dt.year.dropna().astype(int).unique(), reverse=True)
-        selected_year = st.selectbox("集計対象", ["全期間"] + [str(year) for year in available_years], key="ranking_year_filter")
+        with st.container(key="ranking_filters"):
+            selected_year = st.selectbox("集計対象", ["全期間"] + [str(year) for year in available_years], key="ranking_year_filter")
         display_scores = scores if selected_year == "全期間" else scores[scores["_date"].dt.year == int(selected_year)].copy()
         st.caption(f"対象期間：{selected_year}。フィルターを変更すると、すべてのランキング・賞・コース別成績へ反映されます。")
 
         ability_tab, stability_tab, records_tab, course_tab, yearly_tab = st.tabs(["実力", "安定感", "記録・賞", "コース", "年度別"])
         with ability_tab:
             st.subheader("実力系ランキング")
-            _show_table(winner_count_ranking(display_scores), "優勝記録がありません。")
-            st.caption("順位1位の回数です。順位のみ登録された過去記録も対象です。")
-            st.subheader("ベスグロ回数")
-            _show_table(best_gross_count_ranking(display_scores), "有効なグロススコアがありません。")
-            st.caption("各コンペの最少グロスを出した回数です。同スコアは全員を数えます。")
-            st.subheader("平均グロス")
-            _show_table(average_ranking(display_scores, "_gross", "平均グロス"), "3回以上の有効スコアが必要です。", {"平均グロス": 1})
-            st.caption("OUT・IN・グロスが揃った記録を3回以上登録したプレイヤーが対象です。数値が小さいほど上位です。")
-            st.subheader("平均ネット")
-            _show_table(average_ranking(display_scores, "_net", "平均ネット"), "3回以上の有効ネットスコアが必要です。", {"平均ネット": 1})
-            st.caption("有効なネットスコアを3回以上登録したプレイヤーが対象です。数値が小さいほど上位です。")
-            st.subheader("入賞回数（3位以内）")
-            _show_table(podium_count_ranking(display_scores), "入賞記録がありません。")
-            st.caption("順位1位〜3位に入った回数です。")
+            _show_ranking(
+                "優勝回数",
+                winner_count_ranking(display_scores),
+                "優勝記録がありません。",
+                caption="順位1位の回数です。順位のみ登録された過去記録も対象です。",
+            )
+            _show_ranking(
+                "ベスグロ回数",
+                best_gross_count_ranking(display_scores),
+                "有効なグロススコアがありません。",
+                caption="各コンペの最少グロスを出した回数です。同スコアは全員を数えます。",
+            )
+            _show_ranking(
+                "平均グロス",
+                average_ranking(display_scores, "_gross", "平均グロス"),
+                "3回以上の有効スコアが必要です。",
+                caption="OUT・IN・グロスが揃った記録を3回以上登録したプレイヤーが対象です。数値が小さいほど上位です。",
+                decimals={"平均グロス": 1},
+            )
+            _show_ranking(
+                "平均ネット",
+                average_ranking(display_scores, "_net", "平均ネット"),
+                "3回以上の有効ネットスコアが必要です。",
+                caption="有効なネットスコアを3回以上登録したプレイヤーが対象です。数値が小さいほど上位です。",
+                decimals={"平均ネット": 1},
+            )
+            _show_ranking(
+                "入賞回数（3位以内）",
+                podium_count_ranking(display_scores),
+                "入賞記録がありません。",
+                caption="順位1位〜3位に入った回数です。",
+            )
 
         with stability_tab:
-            st.subheader("平均順位")
-            _show_table(average_rank_ranking(display_scores), "順位記録がありません。", {"平均順位": 2})
-            st.caption("順位が登録された回だけで算出します。数値が小さいほど上位です。")
-            st.subheader("トップ3率")
-            _show_table(top3_rate_ranking(display_scores), "順位記録がありません。", {"トップ3率": 1})
-            st.caption("順位1位〜3位の回数 ÷ 順位登録回数です。")
-            st.subheader("連続優勝記録")
-            _show_table(win_streak_ranking(display_scores), "連続優勝記録がありません。")
-            st.caption("登録済みの順位記録を日付順に並べた最長連続優勝です。未登録回がある過去データでは、実際の連続記録と異なる場合があります。")
-            st.subheader("連続入賞記録")
-            _show_table(podium_streak_ranking(display_scores), "連続入賞記録がありません。")
-            st.caption("登録済みの順位記録を日付順に並べた最長連続入賞（3位以内）です。未登録回がある過去データでは、実際の連続記録と異なる場合があります。")
-            st.subheader("スコアの安定感")
-            _show_table(score_stddev_ranking(display_scores), "3回以上の有効スコアが必要です。", {"グロス標準偏差": 2})
-            st.caption("グロス標準偏差です。数値が小さいほど、グロススコアが安定しています。")
-            st.subheader("参加賞の帝王")
-            _show_table(participation_count_ranking(display_scores), "登録済みスコアがありません。")
-            st.caption("スコア登録のあるユニークなコンペ数です。実際の参加者名簿ではなく、登録済みデータを基準にします。")
-            st.subheader("最多連続参加")
-            _show_table(registered_participation_streak_ranking(display_scores), "登録済みスコアがありません。")
-            st.caption("登録済みスコアがあるコンペだけを時系列に並べた参考記録です。未登録の過去コンペは判定できません。")
+            _show_ranking(
+                "平均順位",
+                average_rank_ranking(display_scores),
+                "順位記録がありません。",
+                caption="順位が登録された回だけで算出します。数値が小さいほど上位です。",
+                decimals={"平均順位": 2},
+            )
+            _show_ranking(
+                "トップ3率",
+                top3_rate_ranking(display_scores),
+                "順位記録がありません。",
+                caption="順位1位〜3位の回数 ÷ 順位登録回数です。",
+                decimals={"トップ3率": 1},
+            )
+            _show_ranking(
+                "連続優勝記録",
+                win_streak_ranking(display_scores),
+                "連続優勝記録がありません。",
+                caption="登録済みの順位記録を日付順に並べた最長連続優勝です。未登録回がある過去データでは、実際の連続記録と異なる場合があります。",
+            )
+            _show_ranking(
+                "連続入賞記録",
+                podium_streak_ranking(display_scores),
+                "連続入賞記録がありません。",
+                caption="登録済みの順位記録を日付順に並べた最長連続入賞（3位以内）です。未登録回がある過去データでは、実際の連続記録と異なる場合があります。",
+            )
+            _show_ranking(
+                "スコアの安定感",
+                score_stddev_ranking(display_scores),
+                "3回以上の有効スコアが必要です。",
+                caption="グロス標準偏差です。数値が小さいほど、グロススコアが安定しています。",
+                decimals={"グロス標準偏差": 2},
+            )
+            _show_ranking(
+                "参加賞の帝王",
+                participation_count_ranking(display_scores),
+                "登録済みスコアがありません。",
+                caption="スコア登録のあるユニークなコンペ数です。実際の参加者名簿ではなく、登録済みデータを基準にします。",
+            )
+            _show_ranking(
+                "最多連続参加",
+                registered_participation_streak_ranking(display_scores),
+                "登録済みスコアがありません。",
+                caption="登録済みスコアがあるコンペだけを時系列に並べた参考記録です。未登録の過去コンペは判定できません。",
+            )
 
         with records_tab:
-            st.subheader("自己ベスト更新回数")
-            _show_table(personal_best_update_ranking(display_scores), "有効なグロススコアがありません。")
-            st.caption("初回の有効スコアは基準値とし、その後に自己最少グロスを更新した回数です。同スコアは更新に数えません。")
-            st.subheader("ベストグロス")
-            _show_table(personal_best_gross_ranking(display_scores), "有効なグロススコアがありません。")
-            st.caption("登録済みの有効スコアにおける、生涯最少グロスです。")
-            st.subheader("最大ハンデ変動")
-            _show_table(handicap_change_ranking(display_scores), "比較できるハンデ記録がありません。", {"最大ハンデ変動": 1})
-            st.caption("各プレイヤーの記録間で最も大きく変わったハンデの絶対値です。")
-            st.subheader("ブービー賞受賞回数")
-            _show_table(booby_count_ranking(display_scores), "ブービー賞の対象となる競技がありません。")
-            st.caption("順位登録済みの参加者が3名以上の競技で、下から2番目をブービー賞として集計しています。")
-            st.subheader("ブービーメーカー回数")
-            _show_table(booby_maker_count_ranking(display_scores), "ブービーメーカーの対象となる競技がありません。")
-            st.caption("順位登録済みの参加者が2名以上の競技で、最下位をブービーメーカーとして集計しています。")
-            st.subheader("大波賞")
-            _show_table(out_in_gap_ranking(display_scores), "有効なOUT・INスコアがありません。")
-            st.caption("1ラウンド内のOUTとINの差の絶対値が最も大きい記録です。数値が大きいほど前後半の差が大きくなります。")
-            st.subheader("惜しいで賞")
-            _show_table(near_miss_count_ranking(display_scores), "惜しいで賞の対象となる記録がありません。")
-            st.caption("優勝者のネットスコアより1打多かった回数です。")
-            st.subheader("ミラクル優勝")
-            _show_table(miracle_win_count_ranking(display_scores), "ミラクル優勝の対象となる記録がありません。")
-            st.caption("ネット順位1位だが、そのコンペの最少グロスではなかった優勝回数です。ハンデによる逆転優勝の参考記録です。")
+            _show_ranking(
+                "自己ベスト更新回数",
+                personal_best_update_ranking(display_scores),
+                "有効なグロススコアがありません。",
+                caption="初回の有効スコアは基準値とし、その後に自己最少グロスを更新した回数です。同スコアは更新に数えません。",
+            )
+            _show_ranking(
+                "ベストグロス",
+                personal_best_gross_ranking(display_scores),
+                "有効なグロススコアがありません。",
+                caption="登録済みの有効スコアにおける、生涯最少グロスです。",
+            )
+            _show_ranking(
+                "最大ハンデ変動",
+                handicap_change_ranking(display_scores),
+                "比較できるハンデ記録がありません。",
+                caption="各プレイヤーの記録間で最も大きく変わったハンデの絶対値です。",
+                decimals={"最大ハンデ変動": 1},
+            )
+            _show_ranking(
+                "ブービー賞受賞回数",
+                booby_count_ranking(display_scores),
+                "ブービー賞の対象となる競技がありません。",
+                caption="順位登録済みの参加者が3名以上の競技で、下から2番目をブービー賞として集計しています。",
+            )
+            _show_ranking(
+                "ブービーメーカー回数",
+                booby_maker_count_ranking(display_scores),
+                "ブービーメーカーの対象となる競技がありません。",
+                caption="順位登録済みの参加者が2名以上の競技で、最下位をブービーメーカーとして集計しています。",
+            )
+            _show_ranking(
+                "大波賞",
+                out_in_gap_ranking(display_scores),
+                "有効なOUT・INスコアがありません。",
+                caption="1ラウンド内のOUTとINの差の絶対値が最も大きい記録です。数値が大きいほど前後半の差が大きくなります。",
+            )
+            _show_ranking(
+                "惜しいで賞",
+                near_miss_count_ranking(display_scores),
+                "惜しいで賞の対象となる記録がありません。",
+                caption="優勝者のネットスコアより1打多かった回数です。",
+            )
+            _show_ranking(
+                "ミラクル優勝",
+                miracle_win_count_ranking(display_scores),
+                "ミラクル優勝の対象となる記録がありません。",
+                caption="ネット順位1位だが、そのコンペの最少グロスではなかった優勝回数です。ハンデによる逆転優勝の参考記録です。",
+            )
 
         with course_tab:
             players = sorted(display_scores["プレイヤー名"].dropna().astype(str).unique())
             if players:
                 selected_player = st.selectbox("プレイヤー", players, key="ranking_course_player")
-                st.subheader("コース別成績")
-                _show_table(
+                _show_ranking(
+                    "コース別成績",
                     course_statistics(display_scores, selected_player),
                     "コース別に集計できる記録がありません。",
-                    {"平均グロス": 1, "平均ネット": 1, "平均順位": 2, "勝率": 1},
+                    caption=f"{selected_player} さんの成績です。参加回数は登録済みスコアのあるコンペ数、勝率は順位登録回数を分母にします。",
+                    decimals={"平均グロス": 1, "平均ネット": 1, "平均順位": 2, "勝率": 1},
                 )
-                st.caption(f"{selected_player} さんの成績です。参加回数は登録済みスコアのあるコンペ数、勝率は順位登録回数を分母にします。")
-                st.subheader("季節別平均スコア")
-                _show_table(
+                _show_ranking(
+                    "季節別平均スコア",
                     seasonal_average_scores(display_scores, selected_player),
                     "季節別に集計できる有効スコアがありません。",
-                    {"平均グロス": 1, "平均ネット": 1},
+                    caption="春（3〜5月）・夏（6〜8月）・秋（9〜11月）・冬（12〜2月）に分け、登録済みの有効スコアを平均しています。",
+                    decimals={"平均グロス": 1, "平均ネット": 1},
                 )
-                st.caption("春（3〜5月）・夏（6〜8月）・秋（9〜11月）・冬（12〜2月）に分け、登録済みの有効スコアを平均しています。")
             courses = sorted(display_scores["コース"].dropna().astype(str).unique())
             if courses:
                 selected_course = st.selectbox("コース別勝率を表示するコース", courses, key="ranking_win_rate_course")
-                st.subheader(f"{selected_course} の勝率")
-                _show_table(course_win_rate_ranking(display_scores, selected_course), "順位記録がありません。", {"勝率": 1})
-                st.caption("優勝回数 ÷ 順位登録回数です。スコア未登録・順位未登録の回は分母に含めません。")
+                _show_ranking(
+                    f"{selected_course} の勝率",
+                    course_win_rate_ranking(display_scores, selected_course),
+                    "順位記録がありません。",
+                    caption="優勝回数 ÷ 順位登録回数です。スコア未登録・順位未登録の回は分母に含めません。",
+                    decimals={"勝率": 1},
+                )
 
         with yearly_tab:
             st.subheader("年度別ランキング")
             st.caption("上部の「集計対象」で年度を選ぶと、全ページがその年度の記録に切り替わります。ここでは年度内の代表指標をまとめて表示します。")
-            st.subheader("年間優勝回数")
-            _show_table(winner_count_ranking(display_scores), "優勝記録がありません。")
-            st.subheader("年間ベスグロ")
-            _show_table(personal_best_gross_ranking(display_scores), "有効なグロススコアがありません。")
-            st.subheader("年間平均順位")
-            _show_table(average_rank_ranking(display_scores), "順位記録がありません。", {"平均順位": 2})
-            st.subheader("月別優勝数")
-            _show_table(monthly_win_ranking(display_scores), "優勝記録がありません。")
-            st.caption("選択した対象期間における、月ごとの優勝回数です。")
-
-    if st.button("← メイン画面へ", key="back_to_main_from_rankings"):
-        st.session_state.page = "main"
-        st.rerun()
+            _show_ranking(
+                "年間優勝回数",
+                winner_count_ranking(display_scores),
+                "優勝記録がありません。",
+            )
+            _show_ranking(
+                "年間ベスグロ",
+                personal_best_gross_ranking(display_scores),
+                "有効なグロススコアがありません。",
+            )
+            _show_ranking(
+                "年間平均順位",
+                average_rank_ranking(display_scores),
+                "順位記録がありません。",
+                decimals={"平均順位": 2},
+            )
+            _show_ranking(
+                "月別優勝数",
+                monthly_win_ranking(display_scores),
+                "優勝記録がありません。",
+                caption="選択した対象期間における、月ごとの優勝回数です。",
+            )

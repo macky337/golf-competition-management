@@ -110,7 +110,7 @@ div[data-testid="stExpander"] { border-color: var(--club-line); border-radius: 1
 .club-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .club-metrics .dashboard-status-card strong { overflow-wrap: anywhere; }
 .stTabs [role="tablist"] { gap: .5rem; }
-.stTabs [role="tab"] { min-height: 44px; padding: .6rem 1rem; color: #586d63; }
+.stTabs [role="tab"] { min-height: 44px; padding: .6rem 1rem; color: #586d63; flex-shrink: 0; }
 .stTabs [role="tab"][aria-selected="true"] { color: #0e6b4f; font-weight: 700; }
 .stTabs [data-baseweb="tab-highlight"] { background: #0e6b4f; }
 .club-table-scroll { max-width: 100%; border: 1px solid var(--club-line); border-radius: 14px; background: #fff; }
@@ -120,6 +120,23 @@ div[data-testid="stExpander"] { border-color: var(--club-line); border-radius: 1
 .club-table td { border-top: 1px solid #e9ede6; color: #274c3c; }
 .club-table tbody tr:nth-child(even) { background: #fafbf7; }
 .club-table tbody tr:hover { background: #f0f5ec; }
+.st-key-ranking_filters,
+[class*="st-key-ranking_card_"],
+.st-key-stats_score_chart,
+.st-key-stats_handicap_chart {
+  min-width: 0;
+  max-width: 100%;
+  padding: 1.4rem;
+  border: 1px solid var(--club-line);
+  border-radius: 16px;
+  background: #fff;
+  box-sizing: border-box;
+}
+[class*="st-key-ranking_card_"] { margin: .5rem 0 1rem; border-top: 3px solid var(--club-green); }
+[class*="st-key-ranking_card_"] h3 { padding-top: 0; color: var(--club-green-deep); }
+.st-key-stats_score_chart h3,
+.st-key-stats_handicap_chart h3 { padding-top: 0; color: var(--club-green-deep); }
+.st-key-ranking_filters { max-width: 480px; }
 @media (max-width: 640px) {
   .club-brand { margin-bottom: .65rem; padding-bottom: .85rem; }
   .club-brand img { width: 36px; height: 36px; border-radius: 10px; }
@@ -129,6 +146,11 @@ div[data-testid="stExpander"] { border-color: var(--club-line); border-radius: 1
   .club-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
   .dashboard-status-card strong { font-size: 1.45rem; }
   .stTabs [role="tab"] { padding: .6rem .65rem; }
+  .stTabs [role="tablist"] { overflow-x: auto; }
+  [class*="st-key-ranking_card_"],
+  .st-key-ranking_filters,
+  .st-key-stats_score_chart,
+  .st-key-stats_handicap_chart { padding: 1rem; }
   .club-table th, .club-table td { padding: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) {

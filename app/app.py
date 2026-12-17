@@ -52,7 +52,8 @@ from player_management import player_management_tab
 from competition_management import competition_management_tab
 from score_entry import score_entry_page as score_entry_tab
 from rankings import rankings_page
-from member_design import render_member_metrics, render_member_shell, render_member_title, style_member_chart
+from member_design import record_cards_html, render_member_chart, render_member_metrics, render_member_shell, render_member_title
+from member_charts import build_handicap_chart, build_score_chart
 from data_integrity import fetch_all_rows, validate_backup
 
 
@@ -1205,98 +1206,93 @@ def personal_stats_page():
     top3 = int((ranked_history_ranks <= 3).sum())
     avg_net = pd.to_numeric(player_data["ネットスコア"], errors="coerce").mean()
     avg_gross = player_data["_gross"].mean()
-    best_net_row = player_data.loc[pd.to_numeric(player_data["ネットスコア"], errors="coerce").idxmin()]
+    best_net_value = pd.to_numeric(player_data["ネットスコア"], errors="coerce").min()
     best_gross_row = player_data.loc[player_data["_gross"].idxmin()]
 
     st.markdown(
-        f'<div class="dashboard-hero">'
+        f'<div class="club-page-heading">'
         f'<h1>{html.escape(selected_player)} さんの<span class="club-title-phrase">ゴルフノート</span></h1>'
         f'<p>通常コンペの詳細スコア {len(player_data)} 回分をもとにした個人成績です。</p></div>',
         unsafe_allow_html=True,
     )
 
-    hero_columns = st.columns(2)
     latest_rank = _dashboard_text(latest.get("順位"))
     delta_label = "初回記録" if gross_delta is None else (f"前回比 {gross_delta:+.0f}打" if gross_delta else "前回比 ±0打")
-    with hero_columns[0]:
-        st.markdown(
-            f'<div class="dashboard-spotlight"><div class="eyebrow">LATEST ROUND</div>'
-            f'<strong>⛳ {_dashboard_text(latest.get("合計スコア"))}　<span style="font-size:1rem">{latest_rank}位</span></strong>'
-            f'<p>{_dashboard_text(latest.get("日付"))} ・ {html.escape(_dashboard_text(latest.get("コース")))}<br>'
-            f'NET {_dashboard_text(latest.get("ネットスコア"))} ・ {delta_label}</p></div>',
-            unsafe_allow_html=True,
-        )
-    with hero_columns[1]:
-        st.markdown(
-            f'<div class="dashboard-spotlight gold"><div class="eyebrow">PERSONAL BEST</div>'
-            f'<strong>⚡ GROSS {_dashboard_text(best_gross_row.get("合計スコア"))}</strong>'
-            f'<p>{_dashboard_text(best_gross_row.get("日付"))} ・ {html.escape(_dashboard_text(best_gross_row.get("コース")))}<br>'
-            f'ベストネット {_dashboard_text(best_net_row.get("ネットスコア"))}</p></div>',
-            unsafe_allow_html=True,
-        )
-
-    st.markdown('<div class="dashboard-section-label">成績サマリー<small>有効スコアの通常コンペを集計</small></div>', unsafe_allow_html=True)
-    metrics = [
-        ("📝", "出場回数", f"{len(player_data)}回"),
-        ("🏆", "優勝回数", f"{wins}回"),
-        ("📈", "平均ネット", f"{avg_net:.1f}"),
-        ("⛳", "平均グロス", f"{avg_gross:.1f}"),
-    ]
-    render_member_metrics(metrics)
+    st.markdown(
+        '<section class="club-latest">'
+        '<h2>直近の成績</h2>'
+        f'<p>{html.escape(_dashboard_text(latest.get("日付")))} · {html.escape(_dashboard_text(latest.get("コース")))}</p>'
+        '<div class="club-latest-values">'
+        f'<div><span>グロス</span><strong>{_dashboard_text(latest.get("合計スコア"))}</strong></div>'
+        f'<div><span>ネット</span><strong>{_dashboard_text(latest.get("ネットスコア"))}</strong></div>'
+        f'<div><span>順位</span><strong>{latest_rank}<small>位</small></strong></div>'
+        f'</div><p class="club-latest-delta">{delta_label}</p></section>',
+        unsafe_allow_html=True,
+    )
 
     overview_tab, trend_tab, history_tab = st.tabs(["概要", "スコア推移", "成績履歴"])
     with overview_tab:
-        overview_columns = st.columns(3)
-        with overview_columns[0]:
-            top3_rate = top3 / len(player_data) * 100
-            st.markdown(f'<div class="dashboard-podium"><div class="medal">🏅</div><strong>入賞 {top3} 回</strong><span>3位以内率 {top3_rate:.1f}%</span></div>', unsafe_allow_html=True)
-        with overview_columns[1]:
-            st.markdown(f'<div class="dashboard-podium"><div class="medal">🎯</div><strong>NET {_dashboard_text(best_net_row.get("ネットスコア"))}</strong><span>自己ベストネット</span></div>', unsafe_allow_html=True)
-        with overview_columns[2]:
-            course_average = player_data.groupby("コース")["ネットスコア"].mean().sort_values()
-            favourite_course = _dashboard_text(course_average.index[0]) if not course_average.empty else "－"
-            favourite_average = _dashboard_text(course_average.iloc[0]) if not course_average.empty else "－"
-            st.markdown(f'<div class="dashboard-podium"><div class="medal">🌿</div><strong>{html.escape(favourite_course)}</strong><span>平均ネット {favourite_average}</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="dashboard-section-label">成績サマリー<small>有効スコアの通常コンペを集計</small></div>', unsafe_allow_html=True)
+        metrics = [
+            ("📝", "出場回数", f"{len(player_data)}回"),
+            ("🏆", "優勝回数", f"{wins}回"),
+            ("📈", "平均ネット", "－" if pd.isna(avg_net) else f"{avg_net:.1f}"),
+            ("⛳", "平均グロス", f"{avg_gross:.1f}"),
+        ]
+        render_member_metrics(metrics)
+        st.markdown(
+            '<div class="dashboard-spotlight gold"><div class="eyebrow">自己ベスト</div>'
+            f'<strong>グロス {_dashboard_text(best_gross_row.get("合計スコア"))}</strong>'
+            f'<p>{_dashboard_text(best_gross_row.get("日付"))} · {html.escape(_dashboard_text(best_gross_row.get("コース")))}<br>'
+            f'ベストネット {_dashboard_text(best_net_value)}</p></div>',
+            unsafe_allow_html=True,
+        )
+        with st.expander("入賞・コース別の記録"):
+            overview_columns = st.columns(3)
+            with overview_columns[0]:
+                top3_rate = top3 / len(player_data) * 100
+                st.markdown(f'<div class="dashboard-podium"><div class="medal">🏅</div><strong>入賞 {top3} 回</strong><span>3位以内率 {top3_rate:.1f}%</span></div>', unsafe_allow_html=True)
+            with overview_columns[1]:
+                st.markdown(f'<div class="dashboard-podium"><div class="medal">🎯</div><strong>NET {_dashboard_text(best_net_value)}</strong><span>自己ベストネット</span></div>', unsafe_allow_html=True)
+            with overview_columns[2]:
+                course_average = player_data.groupby("コース")["ネットスコア"].mean().sort_values()
+                favourite_course = _dashboard_text(course_average.index[0]) if not course_average.empty else "－"
+                favourite_average = _dashboard_text(course_average.iloc[0]) if not course_average.empty else "－"
+                st.markdown(f'<div class="dashboard-podium"><div class="medal">🌿</div><strong>{html.escape(favourite_course)}</strong><span>平均ネット {favourite_average}</span></div>', unsafe_allow_html=True)
 
     with trend_tab:
-        fig, ax = plt.subplots(figsize=(12, 5))
-        x_values = range(len(player_data))
-        net_scores = pd.to_numeric(player_data["ネットスコア"], errors="coerce")
-        ax.plot(x_values, net_scores, marker="o", linewidth=2.2, label="ネット", color="#0e6b4f")
-        ax.plot(x_values, player_data["_gross"], marker="s", linewidth=1.6, linestyle="--", label="グロス", color="#d3aa4a")
-        ax.axhline(net_scores.mean(), color="#0e6b4f", linestyle=":", alpha=.55, label=f"平均ネット {net_scores.mean():.1f}")
-        labels = [str(value)[:10] for value in player_data["日付"].tolist()]
-        ax.set_xticks(list(x_values))
-        ax.set_xticklabels(labels, rotation=45, ha="right")
-        ax.set_ylabel("スコア")
-        style_member_chart(ax)
-        ax.legend(frameon=False, labelcolor="#16332b")
-        fig.tight_layout()
+        chart_range = st.radio(
+            "グラフの表示範囲", ["直近10回", "すべて"], horizontal=True, key="personal_chart_range"
+        )
+        plot_data = player_data.tail(10) if chart_range == "直近10回" else player_data
         with st.container(key="stats_score_chart"):
             st.subheader("グロス・ネットの推移")
-            st.pyplot(fig, width="stretch")
-        plt.close(fig)
+            render_member_chart(build_score_chart(plot_data, avg_net), key="personal_score_plot")
+            chart_note = f"{len(plot_data)}回分を表示。点をタップすると、開催日・コース・スコアを確認できます。"
+            if pd.notna(avg_net):
+                chart_note += f"点線は全期間の平均ネット {avg_net:.1f} です。"
+            st.caption(chart_note)
 
-        handicap = pd.to_numeric(player_data["ハンディキャップ"], errors="coerce")
-        if handicap.notna().any():
-            fig_hc, ax_hc = plt.subplots(figsize=(12, 4))
-            ax_hc.plot(x_values, handicap, marker="o", linewidth=2, color="#0e6b4f")
-            ax_hc.set_xticks(list(x_values))
-            ax_hc.set_xticklabels(labels, rotation=45, ha="right")
-            ax_hc.set_ylabel("ハンディキャップ")
-            style_member_chart(ax_hc)
-            fig_hc.tight_layout()
-            with st.container(key="stats_handicap_chart"):
-                st.subheader("ハンディキャップの推移")
-                st.pyplot(fig_hc, width="stretch")
-            plt.close(fig_hc)
+        with st.expander("ハンディキャップの推移"):
+            handicap = pd.to_numeric(plot_data["ハンディキャップ"], errors="coerce")
+            if handicap.notna().any():
+                with st.container(key="stats_handicap_chart"):
+                    render_member_chart(build_handicap_chart(plot_data), key="personal_handicap_plot")
+            else:
+                st.info("この表示範囲にはハンディキャップの記録がありません。")
 
     with history_tab:
         history = player_data.sort_values("_date", ascending=False).head(10).copy()
         history = history[["日付", "コース", "順位", "ネットスコア", "合計スコア", "アウトスコア", "インスコア", "ハンディキャップ"]]
         history.columns = ["日付", "コース", "順位", "ネット", "グロス", "OUT", "IN", "HC"]
-        render_html_table(history, max_rows=10)
-        st.caption("直近10回の有効スコアを表示しています。")
+        st.caption("直近10回の有効スコアを、新しい順に表示しています。")
+        history_cards = history[["グロス", "ネット", "順位"]].copy()
+        history_cards.insert(0, "開催情報", history["日付"].map(_dashboard_text) + " · " + history["コース"].fillna("コース未登録").astype(str))
+        for column in ("グロス", "ネット", "順位"):
+            history_cards[column] = history_cards[column].map(_dashboard_text)
+        st.markdown(record_cards_html(history_cards, limit=10), unsafe_allow_html=True)
+        with st.expander("成績表を開く"):
+            render_html_table(history, max_rows=10)
 
 
 def _legacy_competition_results_page():

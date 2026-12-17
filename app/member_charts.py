@@ -22,7 +22,9 @@ def _chart_base(rows: pd.DataFrame, y_label: str) -> go.Figure:
         legend=dict(orientation="h", x=0, y=1.15, font=dict(size=13)),
         hoverlabel=dict(font_size=14, bgcolor="#ffffff"),
         hovermode="closest",
-        dragmode=False,
+        # False allows a second synthetic mouse event to clear touch tooltips in newer Plotly.
+        # Keep the gesture handler active; fixedrange below prevents the axes from moving.
+        dragmode="pan",
         xaxis=dict(
             title=None,
             tickmode="array",

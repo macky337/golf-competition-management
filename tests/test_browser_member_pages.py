@@ -48,7 +48,9 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
 
     with sync_playwright() as playwright:
         browser = getattr(playwright, engine).launch()
-        context = browser.new_context(viewport=viewport, has_touch=viewport["width"] < 640)
+        context = browser.new_context(
+            viewport=viewport, has_touch=viewport["width"] < 640, is_mobile=viewport["width"] < 640
+        )
         page = context.new_page()
 
         def record_request(request) -> None:
@@ -112,17 +114,21 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         score_chart = page.locator(".st-key-stats_score_chart .js-plotly-plot")
         expect(page.get_by_text("The keyword arguments have been deprecated", exact=False)).to_have_count(0)
         expect(score_chart.locator(".scatterlayer .trace")).to_have_count(2)
+        plot_area = score_chart.locator(".nsewdrag").first
+        plot_area.scroll_into_view_if_needed()
         point = score_chart.locator(".scatterlayer .trace").first.locator(".point").last
-        point.scroll_into_view_if_needed()
         expect(point).to_be_visible()
         point_box = point.bounding_box()
-        assert point_box is not None
-        point_x = point_box["x"] + point_box["width"] / 2
-        point_y = point_box["y"] + point_box["height"] / 2
+        area_box = plot_area.bounding_box()
+        assert point_box is not None and area_box is not None
+        position = {
+            "x": point_box["x"] + point_box["width"] / 2 - area_box["x"],
+            "y": point_box["y"] + point_box["height"] / 2 - area_box["y"],
+        }
         if viewport["width"] < 640:
-            page.touchscreen.tap(point_x, point_y)
+            plot_area.tap(position=position)
         else:
-            page.mouse.move(point_x, point_y)
+            plot_area.hover(position=position)
         expect(score_chart.locator(".hoverlayer")).to_contain_text("モックレイクGC")
         assert float(score_chart.locator(".xtick text").first.evaluate("node => getComputedStyle(node).fontSize").removesuffix("px")) >= 12
         page.get_by_text("すべて", exact=True).click()

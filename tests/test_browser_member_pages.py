@@ -19,7 +19,7 @@ def _assert_member_design(page, width) -> None:
     expect(page.locator(".club-brand")).to_be_visible()
     expect(page.locator(".stApp")).to_have_css("background-color", "rgb(246, 245, 239)")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    for selector in (".club-brand", ".st-key-stats_selection", ".dashboard-hero", ".club-table-scroll"):
+    for selector in (".club-brand", ".st-key-stats_selection", ".dashboard-hero", ".club-table-scroll", ".club-page-heading", ".club-latest", ".club-record"):
         for element in page.locator(selector).all():
             if not element.is_visible():
                 continue
@@ -48,7 +48,9 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
 
     with sync_playwright() as playwright:
         browser = getattr(playwright, engine).launch()
-        context = browser.new_context(viewport=viewport)
+        context = browser.new_context(
+            viewport=viewport, has_touch=viewport["width"] < 640, is_mobile=viewport["width"] < 640
+        )
         page = context.new_page()
 
         def record_request(request) -> None:
@@ -93,9 +95,12 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         expect(page.get_by_text("テスト 太郎 さんのゴルフノート", exact=True)).to_be_visible(timeout=20_000)
         _assert_no_streamlit_exception(page)
         _assert_member_design(page, viewport["width"])
+        expect(page.get_by_role("heading", name="直近の成績", exact=True)).to_be_visible()
+        expect(page.locator(".club-latest-values strong")).to_have_text(["80", "70", "2位"])
         cards = page.locator(".club-metrics .dashboard-status-card")
         expect(cards).to_have_count(4)
         boxes = [card.bounding_box() for card in cards.all()]
+        assert page.locator(".club-latest").bounding_box()["y"] < boxes[0]["y"]
         assert boxes[0]["x"] < boxes[1]["x"]
         if viewport["width"] < 640:
             assert boxes[0]["y"] + boxes[0]["height"] + 8 <= boxes[2]["y"]
@@ -106,10 +111,38 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-summary.png"), full_page=True)
         page.get_by_role("tab", name="スコア推移", exact=True).click()
         expect(page.locator(".st-key-stats_score_chart")).to_be_visible()
+        score_chart = page.locator(".st-key-stats_score_chart .js-plotly-plot")
+        expect(page.get_by_text("The keyword arguments have been deprecated", exact=False)).to_have_count(0)
+        expect(score_chart.locator(".scatterlayer .trace")).to_have_count(2)
+        plot_area = score_chart.locator(".nsewdrag").first
+        plot_area.scroll_into_view_if_needed()
+        point = score_chart.locator(".scatterlayer .trace").first.locator(".point").last
+        expect(point).to_be_visible()
+        point_box = point.bounding_box()
+        area_box = plot_area.bounding_box()
+        assert point_box is not None and area_box is not None
+        position = {
+            "x": point_box["x"] + point_box["width"] / 2 - area_box["x"],
+            "y": point_box["y"] + point_box["height"] / 2 - area_box["y"],
+        }
+        if viewport["width"] < 640:
+            plot_area.tap(position=position)
+        else:
+            plot_area.hover(position=position)
+        expect(score_chart.locator(".hoverlayer")).to_contain_text("モックレイクGC")
+        assert float(score_chart.locator(".xtick text").first.evaluate("node => getComputedStyle(node).fontSize").removesuffix("px")) >= 12
+        page.get_by_text("すべて", exact=True).click()
+        expect(page.get_by_role("radio", name="すべて", exact=True)).to_be_checked()
+        page.get_by_text("ハンディキャップの推移", exact=True).click()
+        expect(page.locator(".st-key-stats_handicap_chart .js-plotly-plot")).to_be_visible()
         expect(page.locator(".st-key-stats_handicap_chart")).to_have_css("background-color", "rgb(255, 255, 255)")
         _assert_member_design(page, viewport["width"])
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-trends.png"), full_page=True)
         page.get_by_role("tab", name="成績履歴", exact=True).click()
+        expect(page.locator(".club-record-list .club-record")).to_have_count(2)
+        expect(page.locator(".club-record-list .club-record").first).to_contain_text("2026-06-14")
+        expect(page.locator(".club-record-list .club-record").first).to_contain_text("モックレイクGC")
+        page.get_by_text("成績表を開く", exact=True).click()
         expect(page.locator(".club-table")).to_be_visible()
         _assert_member_design(page, viewport["width"])
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-stats-history.png"), full_page=True)
@@ -156,6 +189,9 @@ def test_member_pages_render_with_fictional_data(streamlit_url, name, viewport, 
         expect(page.locator('[class*="st-key-ranking_card_"]').first).to_have_css("background-color", "rgb(255, 255, 255)")
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings.png"), full_page=True)
         page.locator('[class*="st-key-ranking_card_"]').first.scroll_into_view_if_needed()
+        first_ranking = page.locator('[class*="st-key-ranking_card_"]').first
+        expect(first_ranking.locator(".club-record")).to_contain_text("青空 次郎")
+        first_ranking.get_by_text("表で見る（全件）", exact=True).click()
         expect(page.get_by_test_id("stDataFrame").first.locator("canvas").first).to_be_visible(timeout=20_000)
         page.screenshot(path=str(ARTIFACT_DIR / f"member-{engine}-{name}-rankings-cards.png"), full_page=True)
         period = page.locator(".st-key-ranking_filters").get_by_role("combobox")

@@ -7,7 +7,7 @@ from typing import Callable
 import pandas as pd
 import streamlit as st
 
-from member_design import render_member_title
+from member_design import record_cards_html, render_member_title
 
 
 EXCLUDED_COMPETITION_IDS = {41}
@@ -372,7 +372,11 @@ def _show_table(df: pd.DataFrame, empty_message: str, decimals: dict[str, int] |
             display[column] = display[column].map(lambda value: f"{value:.{digits}f}" if pd.notna(value) else "－")
     display.index = range(1, len(display) + 1)
     display.index.name = "順位"
-    st.dataframe(display, width="stretch")
+    st.markdown(record_cards_html(display, numbered="プレイヤー名" == str(display.columns[0])), unsafe_allow_html=True)
+    if len(display) > 5:
+        st.caption(f"先頭5件を表示しています。全{len(display)}件は「表で見る（全件）」で確認できます。")
+    with st.expander("表で見る（全件）"):
+        st.dataframe(display, width="stretch")
 
 
 def _show_ranking(
@@ -399,6 +403,7 @@ def rankings_page(scores_df: pd.DataFrame) -> None:
     render_member_title(
         "88会ランキング",
         "優勝やベストスコア、参加の記録を期間別に確認できます。",
+        compact=True,
     )
 
     with st.expander("ランキング・賞の集計条件を見る"):
